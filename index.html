@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>作品投票</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      text-align: center;
+      padding: 30px 20px;
+      background-color: #f9f9f9;
+      color: #333;
+    }
+    .card {
+      background: #fff;
+      max-width: 400px;
+      margin: 0 auto;
+      padding: 30px 20px;
+      border-radius: 16px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+    }
+    h1 { font-size: 22px; margin-bottom: 12px; }
+    p { font-size: 15px; line-height: 1.6; color: #555; }
+    img {
+      max-width: 100%;
+      height: auto;
+      border-radius: 12px;
+      margin-top: 20px;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1 id="title">投票処理中...</h1>
+    <p id="message">少々お待ちください</p>
+    <div id="image-area"></div>
+  </div>
+
+  <script>
+    // ★設定1：GASのウェブアプリURLを貼り付け
+    const GAS_URL = "ここにGASのURLを貼り付け";
+
+    // ★設定2：ランダム表示する画像ファイル名（同じフォルダに置く）
+    const IMAGES = [
+      "thanks1.jpg",
+      "thanks2.jpg",
+      "thanks3.jpg"
+    ];
+
+    // URLから作品ID（?id=001 など）を取得
+    const urlParams = new URLSearchParams(window.location.search);
+    const workId = urlParams.get("id");
+
+    // 端末固有のUUIDを取得または新規発行（iPhoneのSafariでも永続化される）
+    let uuid = localStorage.getItem("exhibition_user_uuid");
+    if (!uuid) {
+      uuid = crypto.randomUUID();
+      localStorage.setItem("exhibition_user_uuid", uuid);
+    }
+
+    // 投票済みリストをLocalStorageから取得
+    let votedList = JSON.parse(localStorage.getItem("exhibition_voted_works") || "[]");
+
+    // ランダム画像を表示する関数
+    function showRandomImage() {
+      const randomImg = IMAGES[Math.floor(Math.random() * IMAGES.length)];
+      const imgEl = document.createElement("img");
+      imgEl.src = randomImg;
+      imgEl.alt = "サンクス画像";
+      document.getElementById("image-area").appendChild(imgEl);
+    }
+
+    // メイン処理
+    if (!workId) {
+      document.getElementById("title").textContent = "QRコードエラー";
+      document.getElementById("message").textContent = "作品IDが指定されていません。展示横のQRコードを読み込んでください。";
+    } else if (votedList.includes(workId)) {
+      // すでにこの端末から投票済みの場合
+      document.getElementById("title").textContent = "すでに投票済みです";
+      document.getElementById("message").textContent = `作品（No.${workId}）には既に「いいね！」しています。他の作品もぜひご覧ください！`;
+      showRandomImage();
+    } else {
+      // 初回投票：即座にLocalStorageへ保存して画面を完了表示にする
+      votedList.push(workId);
+      localStorage.setItem("exhibition_voted_works", JSON.stringify(votedList));
+
+      document.getElementById("title").textContent = "投票ありがとう！";
+      document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
+      showRandomImage();
+
+      // 裏側でGASにデータを送信（CORSエラー回避のため mode: 'no-cors' を使用）
+      fetch(GAS_URL, {
+        method: "POST",
+        mode: "no-cors",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ workId: workId, uuid: uuid })
+      }).catch(err => console.error(err));
+    }
+  </script>
+</body>
+</html>
