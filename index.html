@@ -90,7 +90,7 @@
       showRandomImage();
 
       // 裏側でGASにデータを送信（CORSエラー回避のため mode: 'no-cors' を使用）
-      fetch(GAS_URL, {
+      fetch("https://script.google.com/macros/s/AKfycbyT8NRgxZR0KH9sh_FEcZhrbIUcv6AYnbC0Di8uSQU9ydDkMu3GToiv2SpldX5FTbvwGQ/exec", {
         method: "POST",
         mode: "no-cors",
         headers: { "Content-Type": "application/json" },
