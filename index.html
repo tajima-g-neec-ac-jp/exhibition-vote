@@ -96,6 +96,22 @@
       return /Line\/|Instagram|FBAN|FBAV|Twitter|BytedanceWebview|Musical_ly/i.test(ua);
     }
 
+    // シークレットモード（プライベートブラウズ）判定関数
+    async function isPrivateMode() {
+      if (navigator.storage && navigator.storage.estimate) {
+        try {
+          const { quota } = await navigator.storage.estimate();
+          // 割り当て容量が100MB（104857600バイト）未満の場合はシークレットモードと判定
+          if (typeof quota === "number" && quota < 104857600) {
+            return true;
+          }
+        } catch (e) {
+          return false;
+        }
+      }
+      return false;
+    }
+
     // メイン処理
     async function handleVote() {
       // 1. SNSアプリ内ブラウザのブロック
@@ -117,11 +133,11 @@
       let uuid = localStorage.getItem(UUID_KEY);
 
       // ★UUIDが未保存 かつ 「Safari起動ボタン経由(?browser=1)」でない場合
+      // 先に本物のSafariを起動させてから、後のシークレット判定を行う
       if (!uuid && !isFromRedirect) {
         const nextUrl = new URL(window.location.href);
         nextUrl.searchParams.set("browser", "1");
         
-        // iOSの場合は「x-safari-https://」スキームを使って本物のSafariアプリを強制起動させる
         const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
         let targetHref = nextUrl.toString();
         if (isIOS) {
@@ -136,16 +152,25 @@
         btn.className = "safari-btn";
         btn.textContent = "いいね！を確定する";
         document.getElementById("action-area").appendChild(btn);
-        return; // ここではまだ投票しない
+        return;
       }
 
-      // 4. 本物のSafari上でUUIDを発行・保存
+      // 4. ★本物のSafari上でシークレットモード（プライベートブラウズ）をチェック
+      if (await isPrivateMode()) {
+        document.getElementById("title").textContent = "投票できません";
+        document.getElementById("message").innerHTML = 
+          "プライベートブラウズ（シークレットモード）では投票できません。<br><br>" +
+          "通常のブラウザタブに切り替えてから再度お試しください。";
+        return;
+      }
+
+      // 5. 本物のSafari（通常モード）上でUUIDを発行・保存
       if (!uuid) {
         uuid = crypto.randomUUID();
         localStorage.setItem(UUID_KEY, uuid);
       }
 
-      // 5. 投票済みリストの確認と送信（ポーカーフェイス方式）
+      // 6. 投票済みリストの確認と送信（ポーカーフェイス方式）
       let votedList = JSON.parse(localStorage.getItem(VOTED_KEY) || "[]");
 
       if (!votedList.includes(workId)) {
@@ -160,7 +185,7 @@
         }).catch(err => console.error(err));
       }
 
-      // 6. GASから作品情報を取得して画面に表示
+      // 7. GASから作品情報を取得して画面に表示
       try {
         const response = await fetch(`${GAS_URL}?id=${encodeURIComponent(workId)}`, {
           method: "GET",
