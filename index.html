@@ -127,7 +127,10 @@
 
       // 4. GASから作品情報を取得して画面に表示
       try {
-        const response = await fetch(`${GAS_URL}?id=${encodeURIComponent(workId)}`);
+        const response = await fetch(`${GAS_URL}?id=${encodeURIComponent(workId)}`, {
+          method: "GET",
+          redirect: "follow"
+        });
         const data = await response.json();
 
         document.getElementById("title").textContent = "投票ありがとう！";
@@ -138,7 +141,7 @@
           document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
         }
       } catch (err) {
-        // 通信エラー時でもサンクス画面は表示する
+        console.error("作品名取得エラー:", err);
         document.getElementById("title").textContent = "投票ありがとう！";
         document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
       }
