@@ -38,6 +38,15 @@
       border-radius: 12px;
       margin-top: 20px;
     }
+    .guide-box {
+      background-color: #f0f4f8;
+      border-radius: 8px;
+      padding: 15px;
+      margin-top: 16px;
+      font-size: 14px;
+      text-align: left;
+      line-height: 1.6;
+    }
   </style>
 </head>
 <body>
@@ -61,25 +70,13 @@
       "thanks3.jpg"
     ];
 
-    // 保存用のキー名をイベント識別子と紐づけ
     const UUID_KEY = `uuid_${EVENT_VERSION}`;
     const VOTED_KEY = `voted_${EVENT_VERSION}`;
 
-    // URLから作品ID（?id=1 など）を取得
     const urlParams = new URLSearchParams(window.location.search);
     const workId = urlParams.get("id");
 
-    // 端末固有のUUIDを取得または新規発行
-    let uuid = localStorage.getItem(UUID_KEY);
-    if (!uuid) {
-      uuid = crypto.randomUUID();
-      localStorage.setItem(UUID_KEY, uuid);
-    }
-
-    // 投票済みリストをLocalStorageから取得
-    let votedList = JSON.parse(localStorage.getItem(VOTED_KEY) || "[]");
-
-    // ランダム画像を表示する関数
+    // ランダム画像表示
     function showRandomImage() {
       const randomImg = IMAGES[Math.floor(Math.random() * IMAGES.length)];
       const imgEl = document.createElement("img");
@@ -88,31 +85,75 @@
       document.getElementById("image-area").appendChild(imgEl);
     }
 
-    // アプリ内ブラウザ（LINE, Instagram, X, Facebook等）かどうかを判定する関数
-    function isInAppBrowser() {
-      const ua = navigator.userAgent || navigator.vendor || window.opera;
-      return /Line\/|Instagram|FBAN|FBAV|Twitter|BytedanceWebview|Musical_ly/i.test(ua);
+    // 標準ブラウザ（Safari / Chrome）以外（WebView・コードスキャナー・SNSアプリ内ブラウザ）を判定する関数
+    function isUnsupportedWebView() {
+      const ua = navigator.userAgent || "";
+      
+      // 1. SNS・LINEなどのアプリ内ブラウザ
+      if (/Line\/|Instagram|FBAN|FBAV|Twitter|BytedanceWebview|Musical_ly/i.test(ua)) {
+        return true;
+      }
+
+      // 2. iOSのWebView（コードスキャナー等）の判定
+      // iPhone/iPadなのに「Safari/」という文字列が含まれていない場合は簡易ブラウザ（WebView）
+      const isIOS = /iPhone|iPad|iPod/i.test(ua);
+      if (isIOS && !/Safari\//i.test(ua)) {
+        return true;
+      }
+
+      // 3. AndroidのWebView（wv）の判定
+      const isAndroid = /Android/i.test(ua);
+      if (isAndroid && /; wv\)/i.test(ua)) {
+        return true;
+      }
+
+      return false;
+    }
+
+    // LocalStorageが正常に機能し、かつ継続利用できるか確認する関数
+    function isStorageAvailable() {
+      try {
+        const testKey = "__storage_test__";
+        localStorage.setItem(testKey, "1");
+        localStorage.removeItem(testKey);
+        return true;
+      } catch (e) {
+        return false;
+      }
     }
 
     // メイン処理
     async function handleVote() {
-      // 1. アプリ内ブラウザのブロック
-      if (isInAppBrowser()) {
+      // 1. 使い捨てブラウザ（コードスキャナー・SNSアプリ内ブラウザ）のブロックと誘導
+      if (isUnsupportedWebView() || !isStorageAvailable()) {
         document.getElementById("title").textContent = "標準ブラウザで開いてください";
         document.getElementById("message").innerHTML = 
-          "アプリ内ブラウザからは投票できません。<br><br>" +
-          "画面右上のメニュー等から<strong>「Safariで開く」</strong>または<strong>「ブラウザで開く」</strong>を選択してください。";
+          "この画面（簡易ブラウザ）からは投票できません。" +
+          "<div class='guide-box'>" +
+          "<strong>【投票方法】</strong><br>" +
+          "・画面右下（または右上）の<strong>コンパスマーク（Safariで開く）</strong>や<strong>「ブラウザで開く」</strong>をタップしてください。<br>" +
+          "・または、スマホの<strong>「標準カメラアプリ」</strong>でQRコードを読み込んでください。" +
+          "</div>";
         return;
       }
 
-      // 2. 作品IDのチェック
+      // 2. 作品IDチェック
       if (!workId) {
         document.getElementById("title").textContent = "QRコードエラー";
         document.getElementById("message").textContent = "作品IDが指定されていません。展示横のQRコードを読み込んでください。";
         return;
       }
 
-      // 3. 未投票の場合のみ、LocalStorageに記録しGASへ送信する（2回目以降は何もしない＝ポーカーフェイス方式）
+      // 3. 端末固有のUUIDを取得または新規発行
+      let uuid = localStorage.getItem(UUID_KEY);
+      if (!uuid) {
+        uuid = crypto.randomUUID();
+        localStorage.setItem(UUID_KEY, uuid);
+      }
+
+      // 4. 投票済みリストの確認と送信（ポーカーフェイス方式）
+      let votedList = JSON.parse(localStorage.getItem(VOTED_KEY) || "[]");
+
       if (!votedList.includes(workId)) {
         votedList.push(workId);
         localStorage.setItem(VOTED_KEY, JSON.stringify(votedList));
@@ -125,7 +166,7 @@
         }).catch(err => console.error(err));
       }
 
-      // 4. GASから作品情報を取得して画面に表示
+      // 5. GASから作品情報を取得して画面に表示
       try {
         const response = await fetch(`${GAS_URL}?id=${encodeURIComponent(workId)}`, {
           method: "GET",
@@ -141,7 +182,6 @@
           document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
         }
       } catch (err) {
-        console.error("作品名取得エラー:", err);
         document.getElementById("title").textContent = "投票ありがとう！";
         document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
       }
@@ -149,7 +189,6 @@
       showRandomImage();
     }
 
-    // 処理を実行
     handleVote();
   </script>
 </body>
