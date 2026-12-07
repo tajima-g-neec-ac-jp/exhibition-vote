@@ -11,6 +11,7 @@
       padding: 30px 20px;
       background-color: #f9f9f9;
       color: #333;
+      margin: 0;
     }
     .card {
       background: #fff;
@@ -20,8 +21,17 @@
       border-radius: 16px;
       box-shadow: 0 4px 12px rgba(0,0,0,0.08);
     }
-    h1 { font-size: 22px; margin-bottom: 12px; }
-    p { font-size: 15px; line-height: 1.6; color: #555; }
+    h1 {
+      font-size: 22px;
+      margin-top: 0;
+      margin-bottom: 14px;
+    }
+    p {
+      font-size: 15px;
+      line-height: 1.6;
+      color: #555;
+      margin: 0;
+    }
     img {
       max-width: 100%;
       height: auto;
@@ -39,28 +49,35 @@
 
   <script>
     // ★設定1：GASのウェブアプリURLを貼り付け
-    const GAS_URL = "ここにGASのURLを貼り付け";
+    const GAS_URL = "https://script.google.com/macros/s/AKfycbyT8NRgxZR0KH9sh_FEcZhrbIUcv6AYnbC0Di8uSQU9ydDkMu3GToiv2SpldX5FTbvwGQ/exec";
 
-    // ★設定2：ランダム表示する画像ファイル名（同じフォルダに置く）
+    // ★設定2：イベント識別子（テスト終了後、本番前にここを書き換えると全端末がリセットされます）
+    const EVENT_VERSION = "test_01";
+
+    // ★設定3：ランダム表示する画像ファイル名（同じフォルダに置く）
     const IMAGES = [
-      "thanks1.jpg",
-      "thanks2.jpg",
-      "thanks3.jpg"
+      "thanks1.png",
+      "thanks2.png",
+      "thanks3.png"
     ];
 
-    // URLから作品ID（?id=001 など）を取得
+    // 保存用のキー名をイベント識別子と紐づけ
+    const UUID_KEY = `uuid_${EVENT_VERSION}`;
+    const VOTED_KEY = `voted_${EVENT_VERSION}`;
+
+    // URLから作品ID（?id=CC_AN_001 など）を取得
     const urlParams = new URLSearchParams(window.location.search);
     const workId = urlParams.get("id");
 
-    // 端末固有のUUIDを取得または新規発行（iPhoneのSafariでも永続化される）
-    let uuid = localStorage.getItem("exhibition_user_uuid");
+    // 端末固有のUUIDを取得または新規発行
+    let uuid = localStorage.getItem(UUID_KEY);
     if (!uuid) {
       uuid = crypto.randomUUID();
-      localStorage.setItem("exhibition_user_uuid", uuid);
+      localStorage.setItem(UUID_KEY, uuid);
     }
 
     // 投票済みリストをLocalStorageから取得
-    let votedList = JSON.parse(localStorage.getItem("exhibition_voted_works") || "[]");
+    let votedList = JSON.parse(localStorage.getItem(VOTED_KEY) || "[]");
 
     // ランダム画像を表示する関数
     function showRandomImage() {
@@ -71,32 +88,87 @@
       document.getElementById("image-area").appendChild(imgEl);
     }
 
-    // メイン処理
-    if (!workId) {
-      document.getElementById("title").textContent = "QRコードエラー";
-      document.getElementById("message").textContent = "作品IDが指定されていません。展示横のQRコードを読み込んでください。";
-    } else if (votedList.includes(workId)) {
-      // すでにこの端末から投票済みの場合
-      document.getElementById("title").textContent = "すでに投票済みです";
-      document.getElementById("message").textContent = `作品（No.${workId}）には既に「いいね！」しています。他の作品もぜひご覧ください！`;
-      showRandomImage();
-    } else {
-      // 初回投票：即座にLocalStorageへ保存して画面を完了表示にする
-      votedList.push(workId);
-      localStorage.setItem("exhibition_voted_works", JSON.stringify(votedList));
-
-      document.getElementById("title").textContent = "投票ありがとう！";
-      document.getElementById("message").textContent = `作品（No.${workId}）に「いいね！」を記録しました。`;
-      showRandomImage();
-
-      // 裏側でGASにデータを送信（CORSエラー回避のため mode: 'no-cors' を使用）
-      fetch("https://script.google.com/macros/s/AKfycbyT8NRgxZR0KH9sh_FEcZhrbIUcv6AYnbC0Di8uSQU9ydDkMu3GToiv2SpldX5FTbvwGQ/exec", {
-        method: "POST",
-        mode: "no-cors",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ workId: workId, uuid: uuid })
-      }).catch(err => console.error(err));
+    // アプリ内ブラウザ（LINE, Instagram, X, Facebook等）かどうかを判定する関数
+    function isInAppBrowser() {
+      const ua = navigator.userAgent || navigator.vendor || window.opera;
+      return /Line\/|Instagram|FBAN|FBAV|Twitter|BytedanceWebview|Musical_ly/i.test(ua);
     }
+
+    // シークレットモード（プライベートブラウズ）かどうかを判定する関数
+    async function isPrivateMode() {
+      if (navigator.storage && navigator.storage.estimate) {
+        try {
+          const { quota } = await navigator.storage.estimate();
+          if (quota && quota < 1073741824) return true;
+        } catch (e) {
+          return false;
+        }
+      }
+      return false;
+    }
+
+    // メイン処理
+    async function handleVote() {
+      // 1. アプリ内ブラウザのブロック
+      if (isInAppBrowser()) {
+        document.getElementById("title").textContent = "標準ブラウザで開いてください";
+        document.getElementById("message").innerHTML = 
+          "アプリ内ブラウザからは投票できません。<br><br>" +
+          "画面右上のメニュー等から<strong>「Safariで開く」</strong>または<strong>「ブラウザで開く」</strong>を選択してください。";
+        return;
+      }
+
+      // 2. シークレットモードのブロック
+      if (await isPrivateMode()) {
+        document.getElementById("title").textContent = "投票できません";
+        document.getElementById("message").textContent = 
+          "プライベートブラウズ（シークレットモード）では投票できません。通常のブラウザで再度QRコードを読み込んでください。";
+        return;
+      }
+
+      // 3. 作品IDのチェック
+      if (!workId) {
+        document.getElementById("title").textContent = "QRコードエラー";
+        document.getElementById("message").textContent = "作品IDが指定されていません。展示横のQRコードを読み込んでください。";
+        return;
+      }
+
+      // 4. 未投票の場合のみ、LocalStorageに記録しGASへ送信する（2回目以降は何もしない＝ポーカーフェイス方式）
+      if (!votedList.includes(workId)) {
+        votedList.push(workId);
+        localStorage.setItem(VOTED_KEY, JSON.stringify(votedList));
+
+        fetch(GAS_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ workId: workId, uuid: uuid })
+        }).catch(err => console.error(err));
+      }
+
+      // 5. GASから作品情報を取得して画面に表示
+      try {
+        const response = await fetch(`${GAS_URL}?id=${encodeURIComponent(workId)}`);
+        const data = await response.json();
+
+        document.getElementById("title").textContent = "投票ありがとう！";
+        if (data.status === "found") {
+          document.getElementById("message").innerHTML = 
+            `<strong>「${data.title}」</strong><br><span style="font-size: 13px; color: #777;">（${data.department} / ${workId}）</span><br><br>に「いいね！」を記録しました！`;
+        } else {
+          document.getElementById("message").textContent = `作品（${workId}）に「いいね！」を記録しました。`;
+        }
+      } catch (err) {
+        // 通信エラー時でもサンクス画面は表示する
+        document.getElementById("title").textContent = "投票ありがとう！";
+        document.getElementById("message").textContent = `作品（${workId}）に「いいね！」を記録しました。`;
+      }
+
+      showRandomImage();
+    }
+
+    // 処理を実行
+    handleVote();
   </script>
 </body>
 </html>
