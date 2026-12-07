@@ -97,26 +97,17 @@
     }
 
     // シークレットモード（プライベートブラウズ）判定関数
-    //async function isPrivateMode() {
-    //  if (navigator.storage && navigator.storage.estimate) {
-    //    try {
-    //      const { quota } = await navigator.storage.estimate();
-    //      // 割り当て容量が100MB（104857600バイト）未満の場合はシークレットモードと判定
-    //      if (typeof quota === "number" && quota < 104857600) {
-    //        return true;
-    //      }
-    //    } catch (e) {
-    //      return false;
-    //    }
-    //  }
-    //  return false;
-    //}
-    // シークレットモード判定関数（容量の実測テスト用）
     async function isPrivateMode() {
       if (navigator.storage && navigator.storage.estimate) {
-        const { quota } = await navigator.storage.estimate();
-        // 画面のメッセージ欄に現在のブラウザが返した容量（MB）を表示
-        alert("現在のブラウザの割り当て容量: " + Math.round(quota / 1024 / 1024) + " MB");
+        try {
+          const { quota } = await navigator.storage.estimate();
+          // シークレットモードは1000MB固定のため、2000MB（2097152000バイト）未満をブロック
+          if (typeof quota === "number" && quota < 2097152000) {
+            return true;
+          }
+        } catch (e) {
+          return false;
+        }
       }
       return false;
     }
