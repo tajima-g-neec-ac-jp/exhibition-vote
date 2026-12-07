@@ -99,7 +99,7 @@
       if (navigator.storage && navigator.storage.estimate) {
         try {
           const { quota } = await navigator.storage.estimate();
-          if (quota && quota < 1073741824) return true;
+          if (quota && quota < 104857600) return true;
         } catch (e) {
           return false;
         }
