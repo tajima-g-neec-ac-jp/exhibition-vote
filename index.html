@@ -116,27 +116,30 @@
       // 3. 既存のUUIDを確認
       let uuid = localStorage.getItem(UUID_KEY);
 
-      // ★重要：UUIDが未保存 かつ 「Safari起動ボタン経由(?browser=1)」でない場合
-      // （＝コードスキャナーの使い捨て画面、またはシークレットタブの可能性が高い）
+      // ★UUIDが未保存 かつ 「Safari起動ボタン経由(?browser=1)」でない場合
       if (!uuid && !isFromRedirect) {
-        // 本物のSafariを強制起動するためのURLを作成（&browser=1 を付与）
-        const safariUrl = new URL(window.location.href);
-        safariUrl.searchParams.set("browser", "1");
+        const nextUrl = new URL(window.location.href);
+        nextUrl.searchParams.set("browser", "1");
+        
+        // iOSの場合は「x-safari-https://」スキームを使って本物のSafariアプリを強制起動させる
+        const isIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+        let targetHref = nextUrl.toString();
+        if (isIOS) {
+          targetHref = targetHref.replace(/^https:\/\//, "x-safari-https://");
+        }
 
         document.getElementById("title").textContent = "投票ページへ進みます";
         document.getElementById("message").textContent = "下のボタンを押して「いいね！」を完了してください。";
         
         const btn = document.createElement("a");
-        btn.href = safariUrl.toString();
-        btn.target = "_blank"; // コードスキャナー内ではこれにより本物のSafariが起動する
-        btn.rel = "noopener noreferrer";
+        btn.href = targetHref;
         btn.className = "safari-btn";
         btn.textContent = "いいね！を確定する";
         document.getElementById("action-area").appendChild(btn);
         return; // ここではまだ投票しない
       }
 
-      // 4. 本物のSafari上でUUIDを発行・保存（2回目以降はすでにuuidが存在するため即ここに来る）
+      // 4. 本物のSafari上でUUIDを発行・保存
       if (!uuid) {
         uuid = crypto.randomUUID();
         localStorage.setItem(UUID_KEY, uuid);
